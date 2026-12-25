@@ -22,19 +22,33 @@ class AuthController extends Controller
             ]);
         }
 
-        $request->session()->regenerate();
+        $user = $request->user();
+
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+
+            return response()->json([
+                'user' => $user,
+            ]);
+        }
+
+        $token = $user->createToken('api')->plainTextToken;
 
         return response()->json([
-            'user' => $request->user(),
+            'user' => $user,
+            'token' => $token,
         ]);
     }
 
     public function logout(Request $request): JsonResponse
     {
-        Auth::guard('web')->logout();
-
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        if ($request->hasSession()) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        } else {
+            $request->user()?->currentAccessToken()?->delete();
+        }
 
         return response()->json([
             'message' => 'Logged out.',
