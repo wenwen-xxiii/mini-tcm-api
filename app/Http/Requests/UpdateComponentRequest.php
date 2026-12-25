@@ -18,8 +18,18 @@ class UpdateComponentRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'route' => ['sometimes', 'required', 'string', 'max:255'],
+            'route' => ['sometimes', 'required', 'string', 'max:255', 'starts_with:/'],
             'description' => ['sometimes', 'required', 'string'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'route.starts_with' => 'The route must start with "/" (e.g. /login).',
         ];
     }
 }

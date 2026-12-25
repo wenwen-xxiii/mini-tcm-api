@@ -5,12 +5,15 @@ namespace App\Jobs;
 use App\Models\TestRun;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 
 class RunTestsJob implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public TestRun $testRun) {}
+    public function __construct(public TestRun $testRun)
+    {
+    }
 
     public function handle(): void
     {
@@ -19,22 +22,36 @@ class RunTestsJob implements ShouldQueue
             'started_at' => now(),
         ]);
 
-        $approvedCount = $this->testRun->component
+        $approvedCases = $this->testRun->component
             ->testCases()
             ->where('status', 'approved')
-            ->count();
+            ->get();
 
         $passed = 0;
         $failed = 0;
+        $results = [];
+        $cacheKey = "test_run:{$this->testRun->id}:results";
 
-        for ($i = 0; $i < $approvedCount; $i++) {
+        Cache::put($cacheKey, $results, now()->addDay());
+
+        foreach ($approvedCases as $testCase) {
             sleep(1);
 
-            if (random_int(1, 100) <= 90) {
+            $didPass = random_int(1, 100) <= 90;
+
+            if ($didPass) {
                 $passed++;
             } else {
                 $failed++;
             }
+
+            $results[] = [
+                'test_case_id' => $testCase->id,
+                'title' => $testCase->title,
+                'status' => $didPass ? 'passed' : 'failed',
+            ];
+
+            Cache::put($cacheKey, $results, now()->addDay());
         }
 
         $this->testRun->update([
