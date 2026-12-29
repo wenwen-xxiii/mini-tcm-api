@@ -11,9 +11,7 @@ class RunTestsJob implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public TestRun $testRun)
-    {
-    }
+    public function __construct(public TestRun $testRun) {}
 
     public function handle(): void
     {
