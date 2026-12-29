@@ -8,6 +8,7 @@ use App\Http\Controllers\JiraBugController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\TestCaseController;
+use App\Http\Controllers\TestEnvironmentController;
 use App\Http\Controllers\TestRunController;
 use App\Http\Controllers\UserRoleController;
 use Illuminate\Http\Request;
@@ -34,6 +35,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/runs', [TestRunController::class, 'globalIndex']);
     Route::get('/runs/{run}', [TestRunController::class, 'show']);
     Route::get('/runs/{run}/artifacts/{artifact}/url', [TestRunController::class, 'artifactUrl']);
+    Route::get('/environments', [TestEnvironmentController::class, 'index']);
 
     // Mutating endpoints restricted to admin and member (viewer receives 403)
     Route::middleware('role:admin,member')->group(function () {
@@ -54,6 +56,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::post('/components/{component}/runs', [TestRunController::class, 'store'])->middleware('throttle:runs');
         Route::post('/runs', [TestRunController::class, 'store'])->middleware('throttle:runs');
+
+        Route::post('/environments', [TestEnvironmentController::class, 'store']);
+        Route::put('/environments/{environment}', [TestEnvironmentController::class, 'update']);
+        Route::delete('/environments/{environment}', [TestEnvironmentController::class, 'destroy']);
 
         Route::post('/run-results/{result}/jira-bug', [JiraBugController::class, 'store'])->middleware('throttle:jira');
     });

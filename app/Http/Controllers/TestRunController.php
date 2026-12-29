@@ -6,11 +6,14 @@ use App\Http\Resources\TestRunResource;
 use App\Jobs\RunTestsJob;
 use App\Models\Component;
 use App\Models\TestArtifact;
+use App\Models\TestEnvironment;
 use App\Models\TestRun;
 use App\Services\ArtifactStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -41,13 +44,22 @@ class TestRunController extends Controller
             'suite_name' => ['sometimes', 'nullable', 'string', 'max:100'],
             'browsers' => ['sometimes', 'array', 'min:1'],
             'browsers.*' => ['required_with:browsers', Rule::in(['chromium', 'firefox', 'webkit'])],
+            'test_environment_id' => ['sometimes', 'nullable', 'integer', 'exists:test_environments,id'],
             'target_url' => ['sometimes', 'nullable', 'url'],
+            'e2e_test_user_email' => ['sometimes', 'nullable', 'email', 'max:255'],
+            'e2e_test_user_password' => ['sometimes', 'nullable', 'string', 'max:255'],
         ]);
+
+        $environment = ! empty($validated['test_environment_id'])
+            ? TestEnvironment::find($validated['test_environment_id'])
+            : null;
 
         $targetComponentId = $component?->id ?? ($validated['component_id'] ?? null);
         $browsers = $validated['browsers'] ?? ['chromium'];
         $allowedUrls = config('services.ci.staging_urls', []);
-        $targetUrl = $validated['target_url'] ?? ($allowedUrls[0] ?? 'https://staging.sc-frontend.example.com');
+        $targetUrl = ! empty($validated['target_url'])
+            ? $validated['target_url']
+            : ($environment?->target_url ?: ($allowedUrls[0] ?? 'https://staging.sc-frontend.example.com'));
 
         $this->assertTargetUrlAllowed($targetUrl, $allowedUrls);
 
@@ -65,6 +77,19 @@ class TestRunController extends Controller
             'started_at' => null,
             'finished_at' => null,
         ]);
+
+        $e2eEmail = trim((string) ($validated['e2e_test_user_email'] ?? $environment?->e2e_test_user_email ?? ''));
+        $e2ePassword = (string) ($validated['e2e_test_user_password'] ?? $environment?->e2e_test_user_password ?? '');
+        if ($e2eEmail !== '' || $e2ePassword !== '') {
+            Cache::put(
+                "test_run:{$run->id}:e2e_creds",
+                Crypt::encryptString((string) json_encode([
+                    'email' => $e2eEmail,
+                    'password' => $e2ePassword,
+                ])),
+                now()->addMinutes(30)
+            );
+        }
 
         RunTestsJob::dispatch($run);
 
@@ -104,6 +129,10 @@ class TestRunController extends Controller
      */
     private function assertTargetUrlAllowed(string $targetUrl, array $allowedUrls): void
     {
+        if (! app()->isProduction()) {
+            return;
+        }
+
         if ($allowedUrls !== []) {
             $normalizedTarget = rtrim($targetUrl, '/');
             $allowed = collect($allowedUrls)->contains(fn (string $url) => str_starts_with($normalizedTarget, rtrim($url, '/')));

@@ -53,6 +53,7 @@ Return ONLY a valid JSON object with this exact shape:
   ]
 }
 Use data-testid locators from the frontmatter whenever available.
+For valid login credentials, use `process.env.E2E_TEST_USER_EMAIL || 'demo@example.com'` and `process.env.E2E_TEST_USER_PASSWORD || 'password'` instead of hardcoded fake emails/passwords.
 PROMPT;
     }
 }

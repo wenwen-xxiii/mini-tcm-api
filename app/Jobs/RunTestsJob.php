@@ -11,6 +11,7 @@ use App\Services\SecretRedactor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -157,14 +158,34 @@ class RunTestsJob implements ShouldQueue
             @unlink($resultsFile);
         }
 
+        $e2eEmail = config('services.playwright.test_user_email');
+        $e2ePassword = config('services.playwright.test_user_password');
+
+        $encryptedCreds = Cache::pull("test_run:{$run->id}:e2e_creds");
+        if (is_string($encryptedCreds) && $encryptedCreds !== '') {
+            try {
+                $creds = json_decode(Crypt::decryptString($encryptedCreds), true);
+                if (is_array($creds)) {
+                    if (! empty($creds['email'])) {
+                        $e2eEmail = (string) $creds['email'];
+                    }
+                    if (! empty($creds['password'])) {
+                        $e2ePassword = (string) $creds['password'];
+                    }
+                }
+            } catch (Throwable) {
+                // Fall back to configured env credentials if decryption fails
+            }
+        }
+
         try {
             $process = Process::path($e2eDir)
                 ->timeout(540)
                 ->env(array_filter([
                     'SC_FRONTEND_STAGING_URL' => (string) $run->target_url,
                     'CI' => 'true',
-                    'E2E_TEST_USER_EMAIL' => config('services.playwright.test_user_email'),
-                    'E2E_TEST_USER_PASSWORD' => config('services.playwright.test_user_password'),
+                    'E2E_TEST_USER_EMAIL' => $e2eEmail,
+                    'E2E_TEST_USER_PASSWORD' => $e2ePassword,
                 ], fn ($v) => $v !== null && $v !== ''))
                 ->run($args);
 

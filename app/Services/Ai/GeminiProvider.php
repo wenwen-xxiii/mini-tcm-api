@@ -18,7 +18,7 @@ class GeminiProvider implements AiProviderInterface
 
     public function modelName(): string
     {
-        return (string) config('services.gemini.model', 'gemini-2.0-flash');
+        return (string) config('services.gemini.model', 'gemini-3.8-flash');
     }
 
     public function generateProposals(Component $component, ComponentDoc $doc, Collection $affectedTestCases): array
@@ -33,7 +33,8 @@ class GeminiProvider implements AiProviderInterface
 
         $prompt = AiPromptBuilder::build($component, $doc, $affectedTestCases);
 
-        $response = Http::timeout(45)
+        $response = Http::connectTimeout(15)
+            ->timeout(120)
             ->acceptJson()
             ->post($endpoint, [
                 'contents' => [
