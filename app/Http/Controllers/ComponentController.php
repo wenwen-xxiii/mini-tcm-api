@@ -10,24 +10,42 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class ComponentController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
         $search = trim((string) $request->query('search', ''));
+        $likeOperator = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
-        $components = Component::withCount(['testCases', 'testRuns'])
-            ->when($search !== '', fn ($query) => $query->where('name', 'ilike', "%{$search}%"))
+        $components = Component::with([
+            'currentDoc',
+            'testCases:id,component_id,status,approved_at',
+            'testRuns' => fn ($query) => $query->latest()->limit(1),
+        ])
+            ->withCount([
+                'testCases',
+                'testCases as approved_test_cases_count' => fn ($q) => $q->where('status', 'approved'),
+                'proposals as pending_proposals_count' => fn ($q) => $q->where('status', 'pending_review'),
+                'testRuns',
+            ])
+            ->when($search !== '', fn ($query) => $query->where(function ($q) use ($search, $likeOperator) {
+                $q->where('name', $likeOperator, "%{$search}%")
+                    ->orWhere('route', $likeOperator, "%{$search}%");
+            }))
             ->latest()
-            ->paginate(10);
+            ->paginate(15);
 
         return ComponentResource::collection($components);
     }
 
     public function store(StoreComponentRequest $request): JsonResponse
     {
-        $component = Component::create($request->validated());
+        $data = $request->validated();
+        $data['created_by'] = $request->user()?->id;
+
+        $component = Component::create($data);
 
         return (new ComponentResource($component))
             ->response()
@@ -37,8 +55,12 @@ class ComponentController extends Controller
     public function show(Component $component): ComponentResource
     {
         $component->load([
+            'currentDoc',
+            'docs',
             'testCases',
-            'testRuns' => fn ($query) => $query->latest(),
+            'proposals' => fn ($query) => $query->with(['targetTestCase', 'gitSyncRecords'])->latest(),
+            'gitSyncRecords' => fn ($query) => $query->latest()->limit(10),
+            'testRuns' => fn ($query) => $query->latest()->limit(20),
         ]);
 
         return new ComponentResource($component);
